@@ -183,10 +183,31 @@
                     <input type="number" inputmode="numeric" id="inEscrow" value="675" step="25" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold text-sm" oninput="calc()">
                 </div>
                 <div>
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Loan</label>
-                    <div class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-300 font-bold text-sm">30-yr fixed</div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Loan type (30-yr fixed)</label>
+                    <select id="inType" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold text-sm" onchange="calc()">
+                        <option value="VA">VA</option>
+                        <option value="FHA">FHA</option>
+                        <option value="CONV">Conventional</option>
+                    </select>
                 </div>
             </div>
+            <div id="vaRow" class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Used a VA loan before?</label>
+                    <select id="inVaUse" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold text-sm" onchange="calc()">
+                        <option value="first">No, first time</option>
+                        <option value="sub">Yes, used before</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">VA disability rating?</label>
+                    <select id="inVaFee" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold text-sm" onchange="calc()">
+                        <option value="pay">No (funding fee applies)</option>
+                        <option value="exempt">Yes (no funding fee)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="loanNote" class="text-[11px] text-slate-400"></div>
         </section>
 
         <!-- Three paths -->
@@ -246,7 +267,7 @@
         const PATHS = [
             { k: 'Path 1', h: 'Down Payment Only', b: 'Net equity goes down on the new home. Every debt payment stays.',
               adjLabel: 'Keep in savings', adjOf: 'of your equity' },
-            { k: 'Path 2 · Recommended', h: 'Pay Off + Cushion', b: 'Checked debts paid in full. Zero down (like VA). The rest stays in the bank as your cushion.',
+            { k: 'Path 2 · Recommended', h: 'Pay Off + Cushion', b: 'Checked debts paid in full. Lowest down your loan allows (zero on VA). The rest stays in the bank as your cushion.',
               adjLabel: 'Put down', adjOf: 'of what’s left after payoffs', hi: true },
             { k: 'Path 3', h: 'Pay Off + Down', b: 'Checked debts paid in full, then the rest goes down to lower the payment.',
               adjLabel: 'Keep as cushion', adjOf: 'of what’s left after payoffs' }
@@ -263,6 +284,31 @@
             const r = ratePct / 100 / 12, n = years * 12;
             if (r === 0) return principal / n;
             return principal * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+        }
+
+        // Loan programs: same numbers and math as the Prelims engine (Team Clayton Master Data, checked 12/07/2026:
+        // VA funding fee and FHA MIP match VA.gov / HUD; conventional PMI is an estimate). MI is figured on the base loan.
+        const PROGRAMS = {
+            VA:   { name: 'VA', minDownPct: 0,
+                    feeFirst: [{ minDownPct: 10, pct: 1.25 }, { minDownPct: 5, pct: 1.5 }, { minDownPct: 0, pct: 2.15 }],
+                    feeSub:   [{ minDownPct: 10, pct: 1.25 }, { minDownPct: 5, pct: 1.5 }, { minDownPct: 0, pct: 3.3 }] },
+            FHA:  { name: 'FHA', minDownPct: 3.5, ufmipPct: 1.75, mipHighLtvPct: 0.55, mipLowLtvPct: 0.5, highLtv: 95 },
+            CONV: { name: 'Conventional', minDownPct: 3,
+                    pmi: [{ maxLtv: 80, pct: 0 }, { maxLtv: 85, pct: 0.16 }, { maxLtv: 90, pct: 0.32 }, { maxLtv: 95, pct: 0.58 }, { maxLtv: 100, pct: 0.78 }] }
+        };
+        function loanFor(type, price, down, rate) {
+            const P = PROGRAMS[type] || PROGRAMS.VA;
+            const base = Math.max(0, price - down), downPct = price ? down / price * 100 : 0, ltv = price ? base / price * 100 : 0;
+            let feePct = 0, miPct = 0;
+            if (type === 'VA') {
+                if ($('inVaFee').value !== 'exempt') feePct = ($('inVaUse').value === 'sub' ? P.feeSub : P.feeFirst).find(t => downPct + 1e-9 >= t.minDownPct).pct;
+            } else if (type === 'FHA') {
+                feePct = P.ufmipPct; miPct = ltv > P.highLtv ? P.mipHighLtvPct : P.mipLowLtvPct;
+            } else {
+                miPct = (P.pmi.find(t => ltv <= t.maxLtv + 1e-9) || P.pmi[P.pmi.length - 1]).pct;
+            }
+            const fee = base * feePct / 100, loan = base + fee;
+            return { base, fee, feePct, loan, ltv, pi: pi(loan, rate), mi: base * miPct / 100 / 12, miPct };
         }
 
         function renderDebts() {
@@ -354,14 +400,28 @@
             const left = Math.max(0, net - paidBal);
             const a = adj.map(x => x / 100);
 
+            const type = $('inType').value, P = PROGRAMS[type] || PROGRAMS.VA, minDown = price * P.minDownPct / 100;
+            $('vaRow').classList.toggle('hidden', type !== 'VA');
             const res = [
                 { down: net * (1 - a[0]), cushion: net * a[0], paid: 0,    debt: allPmt },
                 { down: left * a[1],      cushion: left * (1 - a[1]), paid, debt: keptPmt },
                 { down: left * (1 - a[2]), cushion: left * a[2],      paid, debt: keptPmt }
             ].map(o => {
-                const loan = Math.max(0, price - o.down), p = pi(loan, rate);
-                return Object.assign(o, { loan, pi: p, house: p + escrow, total: p + escrow + o.debt });
+                // Each loan type has a minimum down payment; take what's missing from the cushion first.
+                if (o.down < minDown) {
+                    const need = minDown - o.down, fromCushion = Math.min(need, o.cushion);
+                    o.cushion -= fromCushion; o.down += fromCushion; o.short = need - fromCushion; o.down += o.short;
+                } else o.short = 0;
+                const L = loanFor(type, price, o.down, rate);
+                return Object.assign(o, { loan: L.loan, fee: L.fee, feePct: L.feePct, pi: L.pi, mi: L.mi, house: L.pi + L.mi + escrow, total: L.pi + L.mi + escrow + o.debt });
             });
+            const feeName = type === 'VA' ? 'VA funding fee' : 'FHA upfront MIP';
+            const notes = [];
+            if (type === 'VA') notes.push($('inVaFee').value === 'exempt' ? 'VA: no funding fee with a disability rating. No monthly mortgage insurance.' : 'VA: the funding fee is added to the loan. No monthly mortgage insurance.');
+            if (type === 'FHA') notes.push('FHA: at least 3.5% down. Upfront MIP (1.75%) is added to the loan, plus monthly MIP.');
+            if (type === 'CONV') notes.push('Conventional: at least 3% down. Monthly PMI (an estimate) until you reach 20% equity.');
+            if (res.some(r => r.short > 0)) notes.push('One or more paths need more cash than your equity covers to meet the minimum down. Shown as "short" on that path.');
+            $('loanNote').textContent = notes.join(' ');
 
             const maxC = Math.max(...res.map(r => r.cushion));
             const minGap = Math.min(...res.map(r => Math.abs(r.total - today)));
@@ -372,8 +432,8 @@
                 $('cush' + i).textContent = money(r.cushion);
                 $('adjv' + i).textContent = adj[i] + '% · ' + money(i === 0 ? r.cushion : i === 1 ? r.down : r.cushion);
                 $('house' + i).textContent = money(r.house);
-                $('pidet' + i).textContent = 'P&I ' + money(r.pi) + ' + taxes/ins ' + money(escrow);
-                $('loan' + i).textContent = 'loan ' + money(r.loan);
+                $('pidet' + i).textContent = 'P&I ' + money(r.pi) + (r.mi ? ' + ' + (type === 'FHA' ? 'MIP ' : 'PMI ') + money(r.mi) : '') + ' + taxes/ins ' + money(escrow);
+                $('loan' + i).textContent = 'loan ' + money(r.loan) + (r.fee ? ' (incl. ' + feeName + ' ' + money(r.fee) + ')' : '') + (r.short > 0 ? ' · short ' + money(r.short) + ' for min down' : '');
                 $('debt' + i).textContent = money(r.debt);
                 $('tot' + i).textContent = money(r.total);
                 const diff = r.total - today;
@@ -394,7 +454,7 @@
             res.forEach((r, i) => { if (Math.abs(r.total - today) < Math.abs(res[bi].total - today)) bi = i; });
             LAST = {
                 hv: Math.round(value), mb: Math.round(payoff), today: Math.round(today), equity: Math.round(net),
-                np: Math.round(price), rt: rate, yB: Math.round(paidBal),
+                np: Math.round(price), rt: rate, yB: Math.round(paidBal), lt: P.name + (type === 'VA' ? ($('inVaFee').value === 'exempt' ? ' (fee exempt)' : $('inVaUse').value === 'sub' ? ' (used before)' : ' (first use)') : ''),
                 p1: Math.round(res[0].total), p2: Math.round(res[1].total), p3: Math.round(res[2].total),
                 s2: Math.round(today - res[1].total), s3: Math.round(today - res[2].total),
                 best: 'Path ' + (bi + 1) + ' ' + PATHS[bi].h, bestDiff: Math.round(res[bi].total - today),
@@ -431,7 +491,7 @@
         const LS = 'tc-moveup-' + W;
         let ME = (qs.get('me') || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
         let PROFILE = null, LAST = {}, READY = false, saveTimer = null;
-        const INPUTS = ['inHomeValue', 'inPayoff', 'inTodayHouse', 'inListPct', 'inNegPct', 'inPrice', 'inRate', 'inEscrow'];
+        const INPUTS = ['inHomeValue', 'inPayoff', 'inTodayHouse', 'inListPct', 'inNegPct', 'inPrice', 'inRate', 'inEscrow', 'inType', 'inVaUse', 'inVaFee'];
 
         function api(body) {
             return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
