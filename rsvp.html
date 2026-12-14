@@ -66,6 +66,9 @@
   // rule; the backend resolves the checksum token to a person in stats.
   var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
   var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
+  var APPCHECK_SITE_KEY = ''; // Bill: paste reCAPTCHA v3 site key after Firebase Console App Check registration, then flip enforcement.
+  var appCheckToken = '';
+  if (APPCHECK_SITE_KEY) { var acs = document.createElement('script'); acs.src = 'https://www.google.com/recaptcha/api.js?render=' + APPCHECK_SITE_KEY; acs.onload = function () { grecaptcha.ready(function () { grecaptcha.execute(APPCHECK_SITE_KEY, { action: 'workshop_rsvp' }).then(function (t) { appCheckToken = t; }); }); }; document.head.appendChild(acs); }
   var q = new URLSearchParams(location.search);
   var ev = { id: q.get('e') || '2026-12-17', videoUrl: 'https://myoc.io/v/2rdlg2EJ',
     calendlyUrl: 'https://calendly.com/billclayton-rate/workshop/2026-12-17T23:00:00Z?hide_gdpr_banner=1' };
@@ -75,14 +78,14 @@
   function track(type, meta) {
     var eid = anon + '-' + type + '-' + Date.now() + '-' + (++seq);
     var chan = q.get('utm_source') || 'direct';
-    if (['text_after_call','text_voicemail','email','partner_invite','social','direct','group_text'].indexOf(chan) < 0) chan = 'direct';
+    if (['text_after_call','text_voicemail','email','partner_invite','social','direct','group_text','facebook','instagram','linkedin','youtube','tiktok','x','google','other'].indexOf(chan) < 0) chan = 'direct';
     var f = { 'Event ID': eid, Workshop: ev.id, Type: type, Channel: chan, 'Person ID': '', Name: '',
       'Anon ID': anon, Token: q.get('c') || '', At: new Date().toISOString(), Meta: meta ? JSON.stringify(meta).slice(0, 300) : '' };
     var fields = {}; Object.keys(f).forEach(function (k) { fields[k] = { stringValue: String(f[k]) }; });
     var body = { fields: { fields: { mapValue: { fields: fields } }, sourceTab: { stringValue: 'v92_workshop_events' },
       sourceRow: { integerValue: '0' }, importRun: { stringValue: 'rsvp' } } };
     try { fetch(FS + '/v92_workshop_events?documentId=' + encodeURIComponent(eid) + '&key=' + FSKEY,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
+      { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}), body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
   }
   window.__wsTrack = track;
   // Link click = arrival on a tracked/personalized or campaign link.
@@ -112,7 +115,7 @@
   }
   if (q.get('e')) {
     fetch(FS + '/v92_workshop_defs/' + encodeURIComponent(ev.id) + '?key=' + FSKEY)
-      .then(function (r) { return r.json(); }).then(function (doc) { if (doc && doc.fields) applyEvent(defFromDoc(doc)); })
+      .then(function (r) { return r.json(); }).then(function (doc) { if (doc && doc.fields) { var d = defFromDoc(doc); if (d.status === 'live' || d.status === 'past') applyEvent(d); } })
       .catch(function () {});
   } else {
     // No date in link: render whichever event Bill set live.
