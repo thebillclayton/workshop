@@ -66,15 +66,16 @@
   // rule; the backend resolves the checksum token to a person in stats.
   var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
   var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
-  var APPCHECK_SITE_KEY = '6LfdBEcuAAAAAMIi5OM1olXdeeIrhpxJLbgNprCi'; // reCAPTCHA v3 site key (public), workshop.callbillclayton.com. Enforcement flips in Firebase Console only after verified requests.
+  var APPCHECK_KEY_ID = ''; // Bill: paste reCAPTCHA Fraud Defense (Enterprise) Key ID after registering it in Firebase Console App Check. Classic v3 is blocked (secret disabled), do not use a classic site key. Enforcement flips only after verified requests.
   // App Check: the reCAPTCHA token must be exchanged by the Firebase App
   // Check SDK (via Installations) for an App Check JWT. Firestore rejects
   // a raw reCAPTCHA token in X-Firebase-AppCheck, so never put one there.
-  // No site key yet = no token header, exactly as before. Enforcement is
+  // No Key ID yet = no token header, exactly as before. Expected volume
+  // is well under the 10K/month free tier. Enforcement is
   // a separate console/rules flip; this page does not enforce anything.
   var appCheck = null, appCheckGetToken = null;
   var appCheckReady = Promise.resolve('');
-  if (APPCHECK_SITE_KEY) {
+  if (APPCHECK_KEY_ID) {
     appCheckReady = Promise.all([
       import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js')
@@ -83,7 +84,7 @@
         projectId: 'team-clayton-os-sandbox', messagingSenderId: '826094066905',
         appId: '1:826094066905:web:c406916f515657629cf2c8' }, 'workshop-rsvp');
       appCheck = mods[1].initializeAppCheck(app, {
-        provider: new mods[1].ReCaptchaV3Provider(APPCHECK_SITE_KEY),
+        provider: new mods[1].ReCaptchaEnterpriseProvider(APPCHECK_KEY_ID),
         isTokenAutoRefreshEnabled: true });
       appCheckGetToken = mods[1].getToken;
       return appCheckToken();
@@ -98,7 +99,7 @@
   }
   function fsFetch(url, opts) {
     opts = opts || {};
-    if (!APPCHECK_SITE_KEY) return fetch(url, opts);
+    if (!APPCHECK_KEY_ID) return fetch(url, opts);
     // Wait for the exchanged JWT (bounded, so a slow/blocked SDK never
     // stalls the page), then attach it. On timeout/failure send without
     // the header, which is the pre-enforcement behavior.
