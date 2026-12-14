@@ -66,7 +66,7 @@
   // rule; the backend resolves the checksum token to a person in stats.
   var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
   var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
-  var APPCHECK_KEY_ID = ''; // Bill: paste reCAPTCHA Fraud Defense (Enterprise) Key ID after registering it in Firebase Console App Check. Classic v3 is blocked (secret disabled), do not use a classic site key. Enforcement flips only after verified requests.
+  var APPCHECK_KEY_ID = '6Lcq9kYuAAAAAE8wmqF1B-HOFPvb8zVnqBuoXi2E'; // Bill: paste reCAPTCHA Fraud Defense (Enterprise) Key ID after registering it in Firebase Console App Check. Classic v3 is blocked (secret disabled), do not use a classic site key. Enforcement flips only after verified requests.
   // App Check: the reCAPTCHA token must be exchanged by the Firebase App
   // Check SDK (via Installations) for an App Check JWT. Firestore rejects
   // a raw reCAPTCHA token in X-Firebase-AppCheck, so never put one there.
