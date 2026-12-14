@@ -66,7 +66,7 @@
   // rule; the backend resolves the checksum token to a person in stats.
   var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
   var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
-  var APPCHECK_SITE_KEY = ''; // Bill: paste reCAPTCHA v3 site key after Firebase Console App Check registration, then flip enforcement.
+  var APPCHECK_SITE_KEY = '6LfdBEcuAAAAAMIi5OM1olXdeeIrhpxJLbgNprCi'; // reCAPTCHA v3 site key (public), workshop.callbillclayton.com. Enforcement flips in Firebase Console only after verified requests.
   // App Check: the reCAPTCHA token must be exchanged by the Firebase App
   // Check SDK (via Installations) for an App Check JWT. Firestore rejects
   // a raw reCAPTCHA token in X-Firebase-AppCheck, so never put one there.
