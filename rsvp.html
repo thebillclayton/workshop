@@ -67,8 +67,48 @@
   var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
   var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
   var APPCHECK_SITE_KEY = ''; // Bill: paste reCAPTCHA v3 site key after Firebase Console App Check registration, then flip enforcement.
-  var appCheckToken = '';
-  if (APPCHECK_SITE_KEY) { var acs = document.createElement('script'); acs.src = 'https://www.google.com/recaptcha/api.js?render=' + APPCHECK_SITE_KEY; acs.onload = function () { grecaptcha.ready(function () { grecaptcha.execute(APPCHECK_SITE_KEY, { action: 'workshop_rsvp' }).then(function (t) { appCheckToken = t; }); }); }; document.head.appendChild(acs); }
+  // App Check: the reCAPTCHA token must be exchanged by the Firebase App
+  // Check SDK (via Installations) for an App Check JWT. Firestore rejects
+  // a raw reCAPTCHA token in X-Firebase-AppCheck, so never put one there.
+  // No site key yet = no token header, exactly as before. Enforcement is
+  // a separate console/rules flip; this page does not enforce anything.
+  var appCheck = null, appCheckGetToken = null;
+  var appCheckReady = Promise.resolve('');
+  if (APPCHECK_SITE_KEY) {
+    appCheckReady = Promise.all([
+      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js')
+    ]).then(function (mods) {
+      var app = mods[0].initializeApp({ apiKey: FSKEY, authDomain: 'team-clayton-os-sandbox.firebaseapp.com',
+        projectId: 'team-clayton-os-sandbox', messagingSenderId: '826094066905',
+        appId: '1:826094066905:web:c406916f515657629cf2c8' }, 'workshop-rsvp');
+      appCheck = mods[1].initializeAppCheck(app, {
+        provider: new mods[1].ReCaptchaV3Provider(APPCHECK_SITE_KEY),
+        isTokenAutoRefreshEnabled: true });
+      appCheckGetToken = mods[1].getToken;
+      return appCheckToken();
+    }).catch(function () { return ''; });
+  }
+  function appCheckToken() {
+    if (!appCheck || !appCheckGetToken) return appCheckReady.then(function () {
+      return (appCheck && appCheckGetToken) ? appCheckToken() : ''; });
+    // SDK caches/refreshes; this returns the exchanged App Check JWT.
+    return appCheckGetToken(appCheck, false).then(function (r) { return (r && r.token) || ''; })
+      .catch(function () { return ''; });
+  }
+  function fsFetch(url, opts) {
+    opts = opts || {};
+    if (!APPCHECK_SITE_KEY) return fetch(url, opts);
+    // Wait for the exchanged JWT (bounded, so a slow/blocked SDK never
+    // stalls the page), then attach it. On timeout/failure send without
+    // the header, which is the pre-enforcement behavior.
+    var bounded = Promise.race([appCheckToken(),
+      new Promise(function (res) { setTimeout(function () { res(''); }, 4000); })]);
+    return bounded.then(function (t) {
+      if (t) opts.headers = Object.assign({}, opts.headers || {}, { 'X-Firebase-AppCheck': t });
+      return fetch(url, opts);
+    });
+  }
   var q = new URLSearchParams(location.search);
   var ev = { id: q.get('e') || '2026-12-17', videoUrl: 'https://myoc.io/v/2rdlg2EJ',
     calendlyUrl: 'https://calendly.com/billclayton-rate/workshop/2026-12-17T23:00:00Z?hide_gdpr_banner=1' };
@@ -84,8 +124,8 @@
     var fields = {}; Object.keys(f).forEach(function (k) { fields[k] = { stringValue: String(f[k]) }; });
     var body = { fields: { fields: { mapValue: { fields: fields } }, sourceTab: { stringValue: 'v92_workshop_events' },
       sourceRow: { integerValue: '0' }, importRun: { stringValue: 'rsvp' } } };
-    try { fetch(FS + '/v92_workshop_events?documentId=' + encodeURIComponent(eid) + '&key=' + FSKEY,
-      { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}), body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
+    try { fsFetch(FS + '/v92_workshop_events?documentId=' + encodeURIComponent(eid) + '&key=' + FSKEY,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
   }
   window.__wsTrack = track;
   // Link click = arrival on a tracked/personalized or campaign link.
@@ -114,12 +154,12 @@
       badge: g('Badge'), videoUrl: g('Video URL'), calendlyUrl: g('Calendly URL'), seats: g('Seats'), status: g('Status') };
   }
   if (q.get('e')) {
-    fetch(FS + '/v92_workshop_defs/' + encodeURIComponent(ev.id) + '?key=' + FSKEY)
+    fsFetch(FS + '/v92_workshop_defs/' + encodeURIComponent(ev.id) + '?key=' + FSKEY)
       .then(function (r) { return r.json(); }).then(function (doc) { if (doc && doc.fields) { var d = defFromDoc(doc); if (d.status === 'live' || d.status === 'past') applyEvent(d); } })
       .catch(function () {});
   } else {
     // No date in link: render whichever event Bill set live.
-    fetch(FS + ':runQuery?key=' + FSKEY, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    fsFetch(FS + ':runQuery?key=' + FSKEY, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'v92_workshop_defs' }],
         where: { fieldFilter: { field: { fieldPath: 'fields.Status' }, op: 'EQUAL', value: { stringValue: 'live' } } }, limit: 1 } }) })
       .then(function (r) { return r.json(); })
