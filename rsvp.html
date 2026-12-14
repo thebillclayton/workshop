@@ -20,11 +20,16 @@
   .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
   .when{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:700}
   .when span{color:var(--muted);font-weight:600}
-  .seat{display:block;text-align:center;background:var(--red);color:#fff;text-decoration:none;border-radius:12px;padding:16px;font-size:18px;font-weight:800}
+  .seat{display:block;text-align:center;background:var(--red);color:#fff;text-decoration:none;border-radius:12px;padding:16px;font-size:18px;font-weight:800;cursor:pointer;border:0;width:100%}
   .seat small{display:block;font-size:13px;font-weight:600;opacity:.9}
   .sub{color:var(--muted);font-size:13px;text-align:center}
   .video{display:flex;justify-content:center}
-  .video iframe{width:100%;max-width:360px;aspect-ratio:9/16;border:1px solid var(--line);border-radius:16px;background:#000}
+  .vbox{position:relative;width:100%;max-width:560px}
+  .vbox.vertical{max-width:360px}
+  .vbox iframe,.vbox video{width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:16px;background:#000;display:block}
+  .vbox.vertical iframe,.vbox.vertical video{aspect-ratio:9/16}
+  .vplay{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:linear-gradient(160deg,#1B2C4A,#0B111D);border:1px solid var(--line);border-radius:16px;color:#fff;cursor:pointer;font-size:17px;font-weight:800;padding:20px;text-align:center}
+  .vplay .tri{width:72px;height:72px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;font-size:30px}
   .watch{text-align:center;font-size:14px}
   .watch a{color:var(--gold);font-weight:700}
   footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:18px}
@@ -36,28 +41,148 @@
 <div class="wrap">
   <div class="badge">● LIVE MOVE-UP WORKSHOP ON ZOOM</div>
   <div>
-    <h1>Love your rate, but <span>outgrowing your home?</span></h1>
-    <p class="lead">Life changes, and sometimes your home needs to change with it. See how the equity you've built can put you in your next home, and how each of three clear paths fits your whole monthly budget. Free, no application, no pressure.</p>
+    <h1 id="headline">Love your rate, but <span>outgrowing your home?</span></h1>
+    <p class="lead" id="lead">Life changes, and sometimes your home needs to change with it. See how the equity you've built can put you in your next home, and how each of three clear paths fits your whole monthly budget. Free, no application, no pressure.</p>
   </div>
-
   <div class="panel">
-    <p class="sub" style="text-align:left;color:var(--gold);font-weight:700">New date added — the first workshop sold out.</p>
-    <div class="when">Thursday, December 17, 2026 · 6:00 PM ET <span>Live on Zoom</span></div>
-    <a class="seat" href="https://calendly.com/billclayton-rate/workshop/2026-12-17T23:00:00Z?hide_gdpr_banner=1" target="_blank" rel="noopener"
-       onclick="if(window.Calendly){Calendly.initPopupWidget({url:this.href});return false;}">
-      Save My Seat for Dec 17
+    <p class="sub" id="badge" style="text-align:left;color:var(--gold);font-weight:700">New date added — the first workshop sold out.</p>
+    <div class="when"><span id="when" style="color:#fff">Thursday, December 17, 2026 · 6:00 PM ET</span> <span>Live on Zoom</span></div>
+    <a class="seat" id="seat" href="https://calendly.com/billclayton-rate/workshop/2026-12-17T23:00:00Z?hide_gdpr_banner=1" target="_blank" rel="noopener">
+      <span id="seatlabel">Save My Seat for Dec 17</span>
       <small>Takes 30 seconds</small>
     </a>
     <p class="sub">You'll get a confirmation and calendar invite with the Zoom link right away.</p>
   </div>
-
-  <div class="video">
-    <iframe src="https://myoc.io/v/2rdlg2EJ" title="A quick note from Bill" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>
-  </div>
-  <p class="watch">Video not playing? <a href="https://myoc.io/v/2rdlg2EJ" target="_blank" rel="noopener">Watch Bill's 1-minute note here</a></p>
-
+  <div class="video"><div class="vbox vertical" id="vbox">
+    <button class="vplay" id="vplay" type="button"><span class="tri">▶</span><span>Watch Bill's 1-minute note</span></button>
+  </div></div>
+  <p class="watch">Video not playing? <a id="watchlink" href="https://myoc.io/v/2rdlg2EJ" target="_blank" rel="noopener">Watch Bill's 1-minute note here</a></p>
   <footer><b>Bill Clayton</b> · Mortgage Planner · NMLS #151125 · Team Clayton at Rate<br>Questions? Call or text <a href="tel:+17066605245">(706) 660-5245</a><br>Serving Columbus, Fort Benning and Phenix City families for 30+ years</footer>
 </div>
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
+<script>
+(function () {
+  // Funnel events write straight to Firestore under a create-only validated
+  // rule; the backend resolves the checksum token to a person in stats.
+  var FS = 'https://firestore.googleapis.com/v1/projects/team-clayton-os-sandbox/databases/(default)/documents';
+  var FSKEY = 'AIzaSyCw_vQBY174m1i36bjFvRrZ7iffwZvuM48';
+  var q = new URLSearchParams(location.search);
+  var ev = { id: q.get('e') || '2026-12-17', videoUrl: 'https://myoc.io/v/2rdlg2EJ',
+    calendlyUrl: 'https://calendly.com/billclayton-rate/workshop/2026-12-17T23:00:00Z?hide_gdpr_banner=1' };
+  var anon = '';
+  try { anon = localStorage.getItem('wsAnon') || ''; if (!anon) { anon = 'a' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('wsAnon', anon); } } catch (e) { anon = 'a' + Math.random().toString(36).slice(2); }
+  var seq = 0;
+  function track(type, meta) {
+    var eid = anon + '-' + type + '-' + Date.now() + '-' + (++seq);
+    var chan = q.get('utm_source') || 'direct';
+    if (['text_after_call','text_voicemail','email','partner_invite','social','direct','group_text'].indexOf(chan) < 0) chan = 'direct';
+    var f = { 'Event ID': eid, Workshop: ev.id, Type: type, Channel: chan, 'Person ID': '', Name: '',
+      'Anon ID': anon, Token: q.get('c') || '', At: new Date().toISOString(), Meta: meta ? JSON.stringify(meta).slice(0, 300) : '' };
+    var fields = {}; Object.keys(f).forEach(function (k) { fields[k] = { stringValue: String(f[k]) }; });
+    var body = { fields: { fields: { mapValue: { fields: fields } }, sourceTab: { stringValue: 'v92_workshop_events' },
+      sourceRow: { integerValue: '0' }, importRun: { stringValue: 'rsvp' } } };
+    try { fetch(FS + '/v92_workshop_events?documentId=' + encodeURIComponent(eid) + '&key=' + FSKEY,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
+  }
+  window.__wsTrack = track;
+  // Link click = arrival on a tracked/personalized or campaign link.
+  if (q.get('c') || q.get('utm_source')) track('link_click');
+  track('page_view');
+
+  function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function applyEvent(d) {
+    if (!d || !d.id) return; ev = d;
+    if (d.headline) document.getElementById('headline').textContent = d.headline;
+    if (d.lead) document.getElementById('lead').textContent = d.lead;
+    document.getElementById('badge').textContent = d.badge || '';
+    document.getElementById('badge').style.display = d.badge ? '' : 'none';
+    if (d.dateLabel) document.getElementById('when').textContent = d.dateLabel;
+    var seat = document.getElementById('seat');
+    if (d.calendlyUrl) seat.href = d.calendlyUrl;
+    var m = String(d.dateLabel || '').match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})/);
+    if (m) document.getElementById('seatlabel').textContent = 'Save My Seat for ' + m[1] + ' ' + m[2];
+    if (d.videoUrl) document.getElementById('watchlink').href = d.videoUrl;
+    document.title = 'RSVP · ' + (d.title || 'Move-Up Workshop with Bill Clayton');
+  }
+  function defFromDoc(doc) {
+    var f = (doc && doc.fields && doc.fields.fields && doc.fields.fields.mapValue && doc.fields.fields.mapValue.fields) || {};
+    var g = function (k) { var v = f[k] || {}; return v.stringValue !== undefined ? v.stringValue : (v.integerValue !== undefined ? Number(v.integerValue) : ''); };
+    return { id: g('Event ID'), dateLabel: g('Date Label'), title: g('Title'), headline: g('Headline'), lead: g('Lead'),
+      badge: g('Badge'), videoUrl: g('Video URL'), calendlyUrl: g('Calendly URL'), seats: g('Seats'), status: g('Status') };
+  }
+  if (q.get('e')) {
+    fetch(FS + '/v92_workshop_defs/' + encodeURIComponent(ev.id) + '?key=' + FSKEY)
+      .then(function (r) { return r.json(); }).then(function (doc) { if (doc && doc.fields) applyEvent(defFromDoc(doc)); })
+      .catch(function () {});
+  } else {
+    // No date in link: render whichever event Bill set live.
+    fetch(FS + ':runQuery?key=' + FSKEY, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'v92_workshop_defs' }],
+        where: { fieldFilter: { field: { fieldPath: 'fields.Status' }, op: 'EQUAL', value: { stringValue: 'live' } } }, limit: 1 } }) })
+      .then(function (r) { return r.json(); })
+      .then(function (rows) { var doc = rows && rows[0] && rows[0].document; if (doc) { var d = defFromDoc(doc); ev.id = d.id; applyEvent(d); track('page_view'); } })
+      .catch(function () {});
+  }
+
+  var seat = document.getElementById('seat');
+  seat.addEventListener('click', function (e) {
+    track('seat_click');
+    if (window.Calendly) { e.preventDefault(); Calendly.initPopupWidget({ url: seat.href }); }
+  });
+  window.addEventListener('message', function (e) {
+    if (e.data && e.data.event === 'calendly.event_scheduled') {
+      track('signup_complete', { invitee: (e.data.payload && e.data.payload.invitee && e.data.payload.invitee.uri) || '',
+        event: (e.data.payload && e.data.payload.event && e.data.payload.event.uri) || '' });
+    }
+  });
+
+  // Video: click-to-play wrapper. YouTube/Vimeo/mp4 report watch milestones;
+  // Loom/myoc/other embeds are cross-origin with no progress API, so only
+  // the click is tracked there.
+  var milestones = {};
+  function milestone(pct) {
+    [[25, 'video_25'], [50, 'video_50'], [75, 'video_75'], [95, 'video_complete']].forEach(function (m) {
+      if (pct >= m[0] && !milestones[m[1]]) { milestones[m[1]] = 1; track(m[1]); }
+    });
+  }
+  function ytId(u) { var m = String(u).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/); return m ? m[1] : ''; }
+  function vimeoId(u) { var m = String(u).match(/vimeo\.com\/(?:video\/)?(\d+)/); return m ? m[1] : ''; }
+  document.getElementById('vplay').addEventListener('click', function () {
+    track('video_click');
+    var box = document.getElementById('vbox'), url = ev.videoUrl || '';
+    var yt = ytId(url), vm = vimeoId(url);
+    if (/\.mp4(\?|$)/i.test(url)) {
+      box.classList.remove('vertical');
+      box.innerHTML = '<video controls autoplay playsinline src="' + esc(url) + '"></video>';
+      var v = box.querySelector('video');
+      v.addEventListener('timeupdate', function () { if (v.duration) milestone(v.currentTime / v.duration * 100); });
+      v.addEventListener('ended', function () { milestone(100); });
+    } else if (yt) {
+      box.classList.remove('vertical');
+      box.innerHTML = '<iframe id="ytframe" title="A quick note from Bill" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/' + yt + '?autoplay=1&enablejsapi=1&rel=0"></iframe>';
+      var tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+      window.onYouTubeIframeAPIReady = function () {
+        var player = new YT.Player('ytframe', { events: { onStateChange: function (st) {
+          if (st.data === YT.PlayerState.ENDED) milestone(100);
+        } } });
+        setInterval(function () { try { var d = player.getDuration(); if (d) milestone(player.getCurrentTime() / d * 100); } catch (e) {} }, 2000);
+      };
+    } else if (vm) {
+      box.classList.remove('vertical');
+      box.innerHTML = '<iframe id="vmframe" title="A quick note from Bill" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen src="https://player.vimeo.com/video/' + vm + '?autoplay=1"></iframe>';
+      var tag2 = document.createElement('script'); tag2.src = 'https://player.vimeo.com/api/player.js'; document.head.appendChild(tag2);
+      tag2.onload = function () { var p = new Vimeo.Player(document.getElementById('vmframe'));
+        p.on('timeupdate', function (d) { milestone(d.percent * 100); }); p.on('ended', function () { milestone(100); }); };
+    } else {
+      // Loom / myoc / other embed: click tracked, watch progress unavailable.
+      var src = url;
+      var loom = String(url).match(/loom\.com\/share\/([\w-]+)/);
+      if (loom) src = 'https://www.loom.com/embed/' + loom[1] + '?autoplay=1';
+      box.innerHTML = '<iframe title="A quick note from Bill" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen src="' + esc(src) + '"></iframe>';
+    }
+  });
+  document.getElementById('watchlink').addEventListener('click', function () { track('video_click', { via: 'watch-link' }); });
+})();
+</script>
 </body>
 </html>
